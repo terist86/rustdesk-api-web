@@ -44,7 +44,7 @@ docker run -d -p 21114:8080 --network <backend-network> -e API_UPSTREAM=http://a
 
 | Variable          | Default            | Meaning |
 |-------------------|--------------------|---------|
-| `API_UPSTREAM`    | `http://api:21114` | Backend URL, `scheme://host:port` without a path. The name is re-resolved every 10 s, so a restarted backend container is picked up without restarting nginx. |
+| `API_UPSTREAM`    | `http://api:21114` | Backend URL, `scheme://host:port` without a path (a trailing `/` is stripped; anything else makes the container refuse to start). The name is re-resolved every 10 s, so a restarted backend container is picked up without restarting nginx. |
 | `NGINX_RESOLVER`  | `127.0.0.11`       | DNS server used to resolve `API_UPSTREAM` (Docker's embedded DNS). |
 | `TRUSTED_PROXIES` | *(empty)*          | Comma-separated IPs/CIDRs of a TLS reverse proxy in front of this container. Empty = the TCP peer is the client. |
 | `REAL_IP_HEADER`  | `X-Forwarded-For`  | Header that the trusted proxy puts the client IP in (only used with `TRUSTED_PROXIES`). |

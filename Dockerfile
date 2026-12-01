@@ -34,6 +34,7 @@ ENV API_UPSTREAM=http://api:21114 \
 
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY --chmod=0755 nginx/16-api-upstream.envsh /docker-entrypoint.d/16-api-upstream.envsh
 COPY --chmod=0755 nginx/25-real-ip.sh /docker-entrypoint.d/25-real-ip.sh
 COPY --from=build /app/dist /usr/share/nginx/html/_admin
 
