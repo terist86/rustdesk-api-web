@@ -6,7 +6,9 @@ ARG NODE_IMAGE=node:22.23.5-alpine3.24
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29.8-alpine3.23
 
 # ---- build ----------------------------------------------------------------
-FROM ${NODE_IMAGE} AS build
+# Runs on the builder's native platform: the output (static files) is the
+# same for every target, so multi-platform builds need no emulation here.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 
 # package-lock.json pins every package to registry.npmjs.org with integrity
@@ -18,14 +20,11 @@ COPY . .
 RUN npm run build
 
 # ---- runtime --------------------------------------------------------------
+# No RUN steps here, so cross-platform builds need no QEMU. The stock
+# /etc/nginx/conf.d/default.conf is overwritten at startup by the template
+# below (20-envsubst-on-templates.sh); the stock welcome pages in
+# /usr/share/nginx/html are never served (only /_admin/ is served from disk).
 FROM ${NGINX_IMAGE}
-
-# Drop the stock welcome pages and default server; our config comes from the
-# template below (rendered by the image's 20-envsubst-on-templates.sh).
-USER root
-RUN rm -f /usr/share/nginx/html/*.html /etc/nginx/conf.d/default.conf \
-    && mkdir -p /etc/nginx/snippets
-USER 101
 
 ENV API_UPSTREAM=http://api:21114 \
     NGINX_RESOLVER=127.0.0.11 \
