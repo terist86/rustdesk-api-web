@@ -38,11 +38,11 @@ client ──► ui (nginx, :8080)
 ```
 
 Prebuilt multi-platform images (`linux/amd64`, `linux/arm64`, `linux/arm/v7`) are published by
-`.github/workflows/docker.yml` on every `v*.*.*` tag as `<DOCKER_USERNAME>/rustdesk-api-web:<version>` and `:latest`
-(Docker Hub) and `ghcr.io/<owner>/rustdesk-api-web` (GHCR); `latest` is skipped for pre-releases (`v1.2.3-rc1`), and
-tags that are not `vMAJOR.MINOR.PATCH[-prerelease]` fail the run. Pushes to `master` only check that the image builds.
-A manual run ("Run workflow") publishes only from a version tag or `master` (tagged `master`) with *publish* checked;
-on any other branch it only builds. Publishing needs the `DOCKER_USERNAME` and `DOCKER_ACCESS_TOKEN` repository secrets.
+`.github/workflows/docker.yml` to GHCR as `ghcr.io/<owner>/rustdesk-api-web:<version>` and `:latest` on every `v*.*.*`
+tag; `latest` is skipped for pre-releases (`v1.2.3-rc1`), and tags that are not `vMAJOR.MINOR.PATCH[-prerelease]` fail
+the run. Pushes to `master` only check that the image builds. A manual run ("Run workflow") publishes only from a version
+tag or `master` (tagged `master`) with *publish* checked; on any other branch it only builds. No secrets are needed
+(the workflow uses `GITHUB_TOKEN`).
 
 `/` redirects to `/_admin/` in nginx itself; the backend never sees that request.
 
