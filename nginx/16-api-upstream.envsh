@@ -16,14 +16,35 @@ case "$API_UPSTREAM" in
     *) rest="" ;;
 esac
 
-# Brackets (IPv6 literals) are stripped before the character check because
-# busybox sh does not handle "]" inside a bracket expression.
-hostport=$(printf '%s' "$rest" | tr -d '[]')
-
+# Accepted shapes (port optional, digits only):
+#   host[:port]        host = letters, digits, ".", "_", "-"; no brackets
+#   [ipv6][:port]      ipv6 = hex digits, ":" and "."; exactly one bracket pair
+# Brackets are matched as quoted literals: busybox sh mishandles "]" inside a
+# bracket expression.
+bad=1
 case "$rest" in
-    ''|*/*) bad=1 ;;
-    *) case "$hostport" in ''|*[!A-Za-z0-9.:_-]*) bad=1 ;; *) bad=0 ;; esac ;;
+    '['*)
+        inner="${rest#?}"
+        case "$inner" in *']'*) ;; *) inner="" ;; esac
+        host="${inner%%]*}"
+        after="${inner#*]}"
+        case "$host" in ''|*[!0-9A-Fa-f:.]*) host="" ;; esac
+        case "$after" in
+            '') port=ok ;;
+            :*) port="${after#:}" ;;
+            *) port="" ;;
+        esac
+        ;;
+    *)
+        case "$rest" in
+            *:*) host="${rest%:*}"; port="${rest##*:}" ;;
+            *) host="$rest"; port=ok ;;
+        esac
+        case "$host" in ''|*[!A-Za-z0-9._-]*) host="" ;; esac
+        ;;
 esac
+case "$port" in ok) port=1 ;; esac
+case "$port" in ''|*[!0-9]*) ;; *) [ -n "$host" ] && bad=0 ;; esac
 
 case "$bad" in
     1)
@@ -32,4 +53,4 @@ case "$bad" in
 esac
 
 export API_UPSTREAM
-unset rest hostport bad
+unset rest inner host after port bad
