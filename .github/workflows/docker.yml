@@ -71,9 +71,14 @@ jobs:
             # Strict semver (https://semver.org) with a leading "v", without
             # "+build" metadata ("+" is not allowed in Docker tags). Anything
             # else would get no version tag from metadata-action.
-            num='(0|[1-9][0-9]*)'
-            id='[0-9A-Za-z-]+'
-            if ! printf '%s' "$REF_NAME" | grep -Eq "^v${num}\.${num}\.${num}(-${id}(\.${id})*)?$"; then
+            # Must be a subset of what metadata-action's semver.valid() accepts
+            # (node-semver, strict): no leading zeros in numeric identifiers
+            # (also in the pre-release), numbers below Number.MAX_SAFE_INTEGER
+            # (capped at 15 digits here), at most 256 characters.
+            num='(0|[1-9][0-9]{0,14})'
+            id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+            if [ "${#REF_NAME}" -gt 256 ] \
+              || ! printf '%s' "$REF_NAME" | grep -Eq "^v${num}\.${num}\.${num}(-${id}(\.${id})*)?$"; then
               echo "::error::Tag '$REF_NAME' is not a valid version (vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-prerelease)."
               exit 1
             fi
