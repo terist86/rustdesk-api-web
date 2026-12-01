@@ -37,6 +37,12 @@ client ──► ui (nginx, :8080)
              └─ everything  → $API_UPSTREAM (Go backend: /api/*, /webclient/, /upload/, OIDC, …)
 ```
 
+Prebuilt multi-platform images (`linux/amd64`, `linux/arm64`, `linux/arm/v7`) are published by
+`.github/workflows/docker.yml` on every `v*.*.*` tag as `<DOCKER_USERNAME>/rustdesk-api-web:<version>` and `:latest`
+(Docker Hub) and `ghcr.io/<owner>/rustdesk-api-web` (GHCR). Pushes to `master` only check that the image builds.
+
+`/` redirects to `/_admin/` in nginx itself; the backend never sees that request.
+
 ```shell
 docker build -t rustdesk-api-web .
 docker run -d -p 21114:8080 --network <backend-network> -e API_UPSTREAM=http://api:21114 rustdesk-api-web
