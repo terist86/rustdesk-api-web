@@ -1,0 +1,56 @@
+#!/bin/sh
+# Sourced by /docker-entrypoint.sh before the templates are rendered
+# (20-envsubst-on-templates.sh). Normalises and validates API_UPSTREAM.
+#
+# API_UPSTREAM must be scheme://host[:port] without a path: with a variable in
+# proxy_pass, any path (even a lone "/") would replace the request URI, and
+# proxy_redirect is built as "${API_UPSTREAM}/".
+
+# Tolerate trailing slashes ("http://api:21114/").
+while [ "${API_UPSTREAM%/}" != "$API_UPSTREAM" ]; do
+    API_UPSTREAM="${API_UPSTREAM%/}"
+done
+
+case "$API_UPSTREAM" in
+    http://*|https://*) rest="${API_UPSTREAM#*://}" ;;
+    *) rest="" ;;
+esac
+
+# Accepted shapes (port optional, digits only):
+#   host[:port]        host = letters, digits, ".", "_", "-"; no brackets
+#   [ipv6][:port]      ipv6 = hex digits, ":" and "."; exactly one bracket pair
+# Brackets are matched as quoted literals: busybox sh mishandles "]" inside a
+# bracket expression.
+bad=1
+case "$rest" in
+    '['*)
+        inner="${rest#?}"
+        case "$inner" in *']'*) ;; *) inner="" ;; esac
+        host="${inner%%]*}"
+        after="${inner#*]}"
+        case "$host" in ''|*[!0-9A-Fa-f:.]*) host="" ;; esac
+        case "$after" in
+            '') port=ok ;;
+            :*) port="${after#:}" ;;
+            *) port="" ;;
+        esac
+        ;;
+    *)
+        case "$rest" in
+            *:*) host="${rest%:*}"; port="${rest##*:}" ;;
+            *) host="$rest"; port=ok ;;
+        esac
+        case "$host" in ''|*[!A-Za-z0-9._-]*) host="" ;; esac
+        ;;
+esac
+case "$port" in ok) port=1 ;; esac
+case "$port" in ''|*[!0-9]*) ;; *) [ -n "$host" ] && bad=0 ;; esac
+
+case "$bad" in
+    1)
+        echo "16-api-upstream.envsh: invalid API_UPSTREAM '$API_UPSTREAM' (expected scheme://host:port without a path)" >&2
+        exit 1 ;;
+esac
+
+export API_UPSTREAM
+unset rest inner host after port bad
