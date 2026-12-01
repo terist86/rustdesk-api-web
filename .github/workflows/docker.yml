@@ -3,8 +3,10 @@ name: Docker image
 # Builds the admin UI image (Dockerfile in the repo root) for all platforms the
 # backend supports and publishes one multi-platform manifest.
 #
-#   push tag v*.*.*     -> build + push  <version> and latest (latest not for pre-releases)
-#   workflow_dispatch   -> build + push  (tag = version when run on a tag, else branch name)
+#   push tag v*.*.*     -> build + push <version>, plus latest unless it is a
+#                          pre-release; a tag that is not vMAJOR.MINOR.PATCH[-pre] fails
+#   workflow_dispatch   -> on a v*.*.* tag or master with "publish" checked:
+#                          build + push (<version> / master); otherwise build only
 #   push to master      -> build only (no push), to check the image still builds
 #
 # Required repository secrets for publishing (same as the backend repo):
@@ -17,6 +19,11 @@ on:
     branches: [master]
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the image (only from a v*.*.* tag or master)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -36,7 +43,10 @@ jobs:
       contents: read
       packages: write # GHCR push
     env:
-      PUSH: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
+      PUSH: >-
+        ${{ (github.event_name == 'push' && github.ref_type == 'tag')
+         || (github.event_name == 'workflow_dispatch' && inputs.publish
+             && (github.ref_type == 'tag' || github.ref == 'refs/heads/master')) }}
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
     steps:
       - name: Check publishing secrets
@@ -49,13 +59,34 @@ jobs:
             exit 1
           fi
 
-      - name: Image names
+      - name: Image names and version
         id: names
         env:
           OWNER: ${{ github.repository_owner }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
+          latest=false
+          if [ "$REF_TYPE" = tag ]; then
+            # Strict semver (https://semver.org) with a leading "v", without
+            # "+build" metadata ("+" is not allowed in Docker tags). Anything
+            # else would get no version tag from metadata-action.
+            num='(0|[1-9][0-9]*)'
+            id='[0-9A-Za-z-]+'
+            if ! printf '%s' "$REF_NAME" | grep -Eq "^v${num}\.${num}\.${num}(-${id}(\.${id})*)?$"; then
+              echo "::error::Tag '$REF_NAME' is not a valid version (vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-prerelease)."
+              exit 1
+            fi
+            case "$REF_NAME" in
+              *-*) ;;            # pre-release
+              *) latest=true ;;
+            esac
+          fi
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
           # Build-only runs (no secrets needed) fall back to the repo owner.
+          # Registry names must be lowercase.
           hub_ns="${DOCKER_USERNAME:-$OWNER}"
+          hub_ns="${hub_ns,,}"
           {
             echo "dockerhub=docker.io/${hub_ns}/${IMAGE_NAME}"
             echo "ghcr=ghcr.io/${OWNER,,}/${IMAGE_NAME}"
@@ -100,7 +131,7 @@ jobs:
             latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=raw,value=latest,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ steps.names.outputs.latest == 'true' }}
             type=ref,event=branch
 
       - name: Build${{ env.PUSH == 'true' && ' and push' || '' }}
